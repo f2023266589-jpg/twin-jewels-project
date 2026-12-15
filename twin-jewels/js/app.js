@@ -1,3 +1,7 @@
+// TEMPORARY DEBUG: shows any hidden page error on screen (remove these 2 lines later)
+window.addEventListener('error', e => alert('Page error: ' + e.message));
+window.addEventListener('unhandledrejection', e => alert('Page error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
+
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -84,27 +88,56 @@ async function openCart() {
 }
 async function rmCart(id) { await sb.from('cart_items').delete().eq('product_id', id); refreshCart(); openCart(); }
 
-// ---------- checkout + payment popup ----------
+// ---------- checkout + payment popup (v2 with visible status) ----------
 function checkout(items) {
   if (needLogin()) return;
   const tot = items.reduce((s, i) => s + i.p.price * i.qty, 0);
-  modal(`<h3>Checkout</h3>${items.map(i => `<div class="line"><span>${esc(i.p.name)} × ${i.qty}</span><span>${money(i.p.price * i.qty)}</span></div>`).join('')}
+  modal(`<h3>Checkout (v2)</h3>${items.map(i => `<div class="line"><span>${esc(i.p.name)} × ${i.qty}</span><span>${money(i.p.price * i.qty)}</span></div>`).join('')}
   <div class="line"><b>Total</b><b>${money(tot)}</b></div><br>
   <form class="f" id="cf"><input id="cn" placeholder="Full name" required value="${esc(profile?.full_name)}">
   <input id="cp" placeholder="Phone (03xx-xxxxxxx)" required value="${esc(profile?.phone)}"><input id="cci" placeholder="City" required>
   <textarea id="ca" placeholder="Delivery address" required rows="2">${esc(profile?.address)}</textarea>
   <select id="pm"><option>Cash on Delivery</option><option>JazzCash</option><option>Easypaisa</option><option>Card</option></select>
   <input id="pr" placeholder="" style="display:none"><small id="ph" style="color:#7a6a70"></small>
-  <button class="btn" id="pay">Place order</button></form>`);
-  const upd = () => { const m = $('#pm').value, r = $('#pr'); r.style.display = m === 'Cash on Delivery' ? 'none' : 'block'; r.required = m !== 'Cash on Delivery';
-    r.placeholder = m === 'Card' ? 'Card number (demo – only last 4 digits are saved)' : m + ' account number'; $('#ph').textContent = m === 'Cash on Delivery' ? 'Pay when your parcel arrives.' : 'Demo payment: no real money is charged.'; };
+  <button class="btn" id="pay" type="button">Place order</button>
+  <p id="st" style="margin-top:8px;font-weight:600;color:#7a1f3d"></p></form>`);
+
+  const st = t => { const el = $('#st'); if (el) el.textContent = t; };
+  const upd = () => {
+    const m = $('#pm').value, r = $('#pr');
+    r.style.display = m === 'Cash on Delivery' ? 'none' : 'block';
+    r.required = m !== 'Cash on Delivery';
+    r.placeholder = m === 'Card' ? 'Card number (demo – only last 4 digits are saved)' : m + ' account number';
+    $('#ph').textContent = m === 'Cash on Delivery' ? 'Pay when your parcel arrives.' : 'Demo payment: no real money is charged.';
+  };
   $('#pm').onchange = upd; upd();
-  $('#cf').onsubmit = async e => {
-    e.preventDefault(); $('#pay').disabled = true; const m = $('#pm').value; let ref = $('#pr').value.trim();
-    if (m === 'Card') ref = '**** ' + ref.replace(/\D/g, '').slice(-4); else if (m === 'Cash on Delivery') ref = null;
-    const { data, error } = await sb.rpc('place_order', { p_items: items.map(i => ({ product_id: i.p.id, qty: i.qty })), p_name: $('#cn').value, p_phone: $('#cp').value, p_address: $('#ca').value, p_city: $('#cci').value, p_method: m, p_ref: ref });
-    if (error) { console.error('place_order failed:', error); $('#pay').disabled = false; alert('Order failed: ' + error.message); return; }
-    modal(`<h3>🎉 Order placed!</h3><p>Your order number is <b>#${data}</b>. Total: ${money(tot)} (${esc(m)}). Thank you for shopping with Twin Jewels.</p><br><button class="btn" onclick="location.reload()">Continue shopping</button>`); refreshCart();
+
+  // pressing Enter in a box should do the same as clicking the button
+  $('#cf').onsubmit = e => { e.preventDefault(); $('#pay').click(); };
+
+  $('#pay').onclick = async () => {
+    try {
+      if (!$('#cf').reportValidity()) { st('Please fill in all the boxes.'); return; }
+      $('#pay').disabled = true; st('Sending your order…');
+      const m = $('#pm').value; let ref = $('#pr').value.trim();
+      if (m === 'Card') ref = '**** ' + ref.replace(/\D/g, '').slice(-4); else if (m === 'Cash on Delivery') ref = null;
+
+      const call = sb.rpc('place_order', {
+        p_items: items.map(i => ({ product_id: i.p.id, qty: i.qty })),
+        p_name: $('#cn').value, p_phone: $('#cp').value, p_address: $('#ca').value,
+        p_city: $('#cci').value, p_method: m, p_ref: ref
+      });
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('No answer from the server after 15 seconds')), 15000));
+      const { data, error } = await Promise.race([call, timeout]);
+
+      if (error) { console.error('place_order failed:', error); st('Order failed: ' + error.message); $('#pay').disabled = false; return; }
+      modal(`<h3>🎉 Order placed!</h3><p>Your order number is <b>#${data}</b>. Total: ${money(tot)} (${esc(m)}). Thank you for shopping with Twin Jewels.</p><br><button class="btn" onclick="location.reload()">Continue shopping</button>`);
+      refreshCart();
+    } catch (err) {
+      console.error(err);
+      st('Problem: ' + (err.message || err));
+      const b = $('#pay'); if (b) b.disabled = false;
+    }
   };
 }
 async function openOrders() {
