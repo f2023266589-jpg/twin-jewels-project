@@ -103,7 +103,7 @@ function checkout(items) {
     e.preventDefault(); $('#pay').disabled = true; const m = $('#pm').value; let ref = $('#pr').value.trim();
     if (m === 'Card') ref = '**** ' + ref.replace(/\D/g, '').slice(-4); else if (m === 'Cash on Delivery') ref = null;
     const { data, error } = await sb.rpc('place_order', { p_items: items.map(i => ({ product_id: i.p.id, qty: i.qty })), p_name: $('#cn').value, p_phone: $('#cp').value, p_address: $('#ca').value, p_city: $('#cci').value, p_method: m, p_ref: ref });
-    if (error) { $('#pay').disabled = false; return toast(error.message); }
+    if (error) { console.error('place_order failed:', error); $('#pay').disabled = false; alert('Order failed: ' + error.message); return; }
     modal(`<h3>🎉 Order placed!</h3><p>Your order number is <b>#${data}</b>. Total: ${money(tot)} (${esc(m)}). Thank you for shopping with Twin Jewels.</p><br><button class="btn" onclick="location.reload()">Continue shopping</button>`); refreshCart();
   };
 }
