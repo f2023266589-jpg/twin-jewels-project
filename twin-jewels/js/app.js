@@ -122,12 +122,41 @@ async function reviewsBlock() {
     if (error) return toast(error.message); $('#rf').reset(); toast('Thanks for your review!'); reviewsBlock();
   };
 }
+
 async function home() {
-  const { data } = await sb.from('products').select('*').order('created_at', { ascending: false }).limit(8);
-  $('#feat').innerHTML = (data || []).slice(0, 4).map(card).join('');
-  $('#insta').innerHTML = (data || []).map(p => `<a class="ig" href="${esc(p.instagram_url || INSTAGRAM_URL)}" target="_blank" rel="noopener" title="View on Instagram"><img src="${esc(p.image_url)}" alt="${esc(p.name)}"></a>`).join('');
-  reviewsBlock();
+    const { data } = await sb
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(8);
+
+    // New Arrivals: show first 4 products
+    $('#feat').innerHTML = (data || [])
+        .slice(0, 4)
+        .map(card)
+        .join('');
+
+    // Instagram: show only pictures 2, 6, 7 and 8
+    const instaPictures = (data || []).filter((p, index) =>
+        [1, 5, 6, 7, ].includes(index)
+    );
+
+    $('#insta').innerHTML = instaPictures
+        .map(p => `
+            <a class="ig"
+               href="${esc(p.instagram_url || INSTAGRAM_URL)}"
+               target="_blank"
+               rel="noopener"
+               title="View on Instagram">
+                <img src="${esc(p.image_url)}" alt="${esc(p.name)}">
+            </a>
+        `)
+        .join('');
+
+    // Load customer reviews
+    reviewsBlock();
 }
+
 async function category() {
   const aud = qs.get('aud') || 'all', cat = qs.get('cat') || '';
   $('#ptitle').textContent = aud === 'all' ? 'Search results' : { women: "Women's", men: "Men's", unisex: 'Unisex' }[aud] + ' Jewellery';
