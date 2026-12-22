@@ -9,7 +9,7 @@ function loginView(){A.innerHTML=`<form id="lf" class="formbox"><div class="f"><
 $("#lf").onsubmit=async e=>{e.preventDefault();const r=await sb.auth.signInWithPassword({email:email($("#lu").value),password:$("#lp").value});
 if(r.error)return toast("Wrong ID or password");await loadMe();profile?.role==="admin"?dash():(await sb.auth.signOut(),toast("This account is not an admin"))}}
 let tab="p";
-async function dash(){A.innerHTML=`<h2 class="title">Admin Dashboard</h2><div class="tabs"><button class="btn" data-t="p">Products</button><button class="btn" data-t="o">Orders</button><button class="btn" data-t="m">Messages</button><button class="btn" data-t="r">Reviews</button><button class="btn ghost" onclick="logout()">Logout</button></div><div id="tb"></div>`;
+async function dash(){A.innerHTML=`<h2 class="title">Admin Dashboard</h2><div class="tabs"><button class="btn" data-t="p">Products</button><button class="btn" data-t="o">Orders</button><button class="btn" data-t="m">Messages</button><button class="btn" data-t="r">Reviews</button><button class="btn ghost" onclick="logout()">Logout</button><a class="btn" href="reports.html">Reports</a></div><div id="tb"></div>`;
 $$(".tabs [data-t]").forEach(b=>b.onclick=()=>{tab=b.dataset.t;show()});show()}
 async function show(){$$(".tabs [data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));const T=$("#tb");
 if(tab==="p"){const {data:cats}=await sb.from("categories").select("*");const {data}=await sb.from("products").select("*, categories(name)").order("id",{ascending:false});
