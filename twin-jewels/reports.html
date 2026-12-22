@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reports · Twin Jewels</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"></head><body>
+<div class="wrap" id="rep" style="padding:30px 20px;overflow-x:auto"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="js/config.js"></script><script src="js/app.js"></script>
+<script>
+function table(title, { data, error }) {
+  let body = '<p>No data yet.</p>';
+  if (error) body = `<p>${esc(error.message)}</p>`;
+  else if (data.length) {
+    const cols = Object.keys(data[0]);
+    body = `<table><tr>${cols.map(c => `<th>${esc(c.replaceAll('_', ' '))}</th>`).join('')}</tr>
+      ${data.map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</table>`;
+  }
+  return `<h3 style="margin:28px 0 10px">${title}</h3>${body}`;
+}
+
+async function unsold() {
+  const res = await sb.from('v_unsold_products').select('*').limit(10);
+  if (res.error) return res;
+  // scalar function, called once for each row
+  for (const row of res.data) row.status = (await sb.rpc('stock_status', { p_product_id: row.id })).data;
+  return res;
+}
+
+(async () => {
+  await loadMe(); layout('reports');
+  const box = $('#rep');
+  if (profile?.role !== 'admin') { box.innerHTML = '<p>Please <a href="admin.html">log in as admin</a> to see reports.</p>'; return; }
+  const view = name => sb.from(name).select('*').limit(50);
+  const parts = await Promise.all([
+    view('v_monthly_sales'), sb.rpc('top_products', { p_limit: 5 }), view('v_category_stock'), unsold(),
+    view('v_order_report').order('order_id', { ascending: false }),
+    view('v_product_sales').order('units_sold', { ascending: false }),
+    view('v_category_parents'), view('v_category_tree')
+  ]);
+  const titles = ['Monthly sales', 'Top products', 'Stock by category', 'Unsold products (first 10)',
+    'Order report', 'Product sales', 'Category parents', 'Category tree'];
+  box.innerHTML = '<h2 class="title">Reports &amp; Analytics</h2>' + parts.map((p, i) => table(titles[i], p)).join('');
+})();
+</script></body></html>
