@@ -147,12 +147,13 @@ async function openOrders() {
 
 // ---------- pages ----------
 async function reviewsBlock() {
-  const { data } = await sb.from('reviews').select('*').order('created_at', { ascending: false }).limit(6);
+  // show only reviews that the admin has approved
+  const { data } = await sb.from('reviews').select('*').eq('approved', true).order('created_at', { ascending: false }).limit(6);
   $('#revs').innerHTML = (data || []).map(r => `<div class="rev"><div class="stars">${stars(r.rating)}</div><p>${esc(r.comment)}</p><small>— ${esc(r.reviewer_name)}</small></div>`).join('') || '<p class="empty">Be the first to review us!</p>';
   $('#rf').onsubmit = async e => {
     e.preventDefault(); if (needLogin()) return;
     const { error } = await sb.from('reviews').insert({ reviewer_name: profile?.full_name || 'Customer', rating: +$('#rr').value, comment: $('#rc').value });
-    if (error) return toast(error.message); $('#rf').reset(); toast('Thanks for your review!'); reviewsBlock();
+    if (error) return toast(error.message); $('#rf').reset(); toast('Thanks! Your review will show after admin approval.'); reviewsBlock();
   };
 }
 
